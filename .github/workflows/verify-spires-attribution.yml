@@ -1,0 +1,35 @@
+name: Verify standalone credit build
+on:
+  push:
+    branches: ['verify/spires-attribution-build']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run content:check --if-present
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+      - name: Confirm only credit page links to Spires Digital
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path('.next/server/app')
+          paths = [p for p in [root/'editorial-standards.html', root/'support.html'] if p.is_file()]
+          assert len(paths) == 1, paths
+          r = r'Developed by\s*<a\b[^>]*href="https://spiresdigital\.ca/"[^>]*>Spires Digital</a>'
+          links = re.findall(r, paths[0].read_text())
+          assert len(links) == 1 and 'nofollow' not in links[0], links
+          assert not re.search(r, (root/'index.html').read_text())
+          print(paths[0], 'shows exactly one followed development credit; homepage has none')
+          PY
